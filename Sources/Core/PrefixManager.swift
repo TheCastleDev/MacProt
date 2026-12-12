@@ -55,7 +55,7 @@ enum PrefixManager {
         }
     }
 
-    /// Devuelve las variables de entorno que fuerzan el ICD NVK (sin MoltenVK).
+    /// Devuelve las variables de entorno para Vulkan (preferencia MoltenVK).
     static func environment(for game: GameProfile, settings: AppSettings? = nil) -> [String: String] {
         // Wine prefix y datos relocatables
         let wineRoot: String
@@ -103,7 +103,7 @@ enum PrefixManager {
         }
         let env = environment(for: game, settings: settings)
         log("Lanzando \(game.name) con \(wine)")
-        log("VK_ICD_FILENAMES=\(env["VK_ICD_FILENAMES"] ?? MachineProbe.defaultICD) (NVK → NVMTL → Metal 4)")
+        log("VK_ICD_FILENAMES=\(env["VK_ICD_FILENAMES"] ?? MachineProbe.defaultICD) (Vulkan (MoltenVK) → Metal)")
         if game.enableHidraw { log("PROTON_ENABLE_HIDRAW=1 (mandos habilitados)") }
         if !game.preset.isEmpty { log("Preset: \(game.preset)") }
         let p = Process()
@@ -124,7 +124,7 @@ enum PrefixManager {
         let args = game.arguments.trim().isEmpty ? "" : " " + game.arguments
         let script = """
         #!/bin/bash
-        # Lanzador generado por MacProt. Sin MoltenVK: Vulkan -> NVK -> NVMTL/Metal 4.
+        # Lanzador generado por MacProt. Vía MoltenVK (Vulkan→Metal): Vulkan -> Vulkan (MoltenVK) -> Metal.
         # Preset: \(game.preset.isEmpty ? "ninguno" : game.preset)
         set -u
         \(exports)

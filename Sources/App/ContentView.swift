@@ -89,7 +89,7 @@ struct MachineView: View {
                 Divider()
                 Text("Ruta gráfica")
                     .font(.headline)
-                Text("Juego → Wine parcheado → DXVK/vkd3d → Vulkan ICD NVK → NVMTL → Metal 4 → RTX 4070. Sin MoltenVK.")
+                Text("Juego → Wine parcheado → DXVK/vkd3d → Vulkan ICD Vulkan (MoltenVK) → Metal → RTX 4070. Vía MoltenVK (Vulkan→Metal).")
                     .font(.system(.body, design: .monospaced))
                     .foregroundStyle(.secondary)
 
@@ -365,7 +365,7 @@ struct GamesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Juegos y prefijos").font(.title2).bold()
-                Text("Cada juego tiene su propio WINEPREFIX y lanzador con el ICD NVK (sin MoltenVK). Los presets no abren ni ejecutan nada: solo rellenan argumentos/variables.")
+                Text("Cada juego tiene su propio WINEPREFIX y lanzador con el ICD NVK (vía MoltenVK (Vulkan→Metal)). Los presets no abren ni ejecutan nada: solo rellenan argumentos/variables.")
                     .foregroundStyle(.secondary)
 
                 GroupBox("Añadir juego") {
