@@ -4,7 +4,22 @@ import Foundation
 /// boot-args de NVRAM, el ICD NVK y, si se permite, la EFI/OpenCore en solo lectura.
 enum MachineProbe {
 
-    static let defaultICD = "/Library/GPUBundles/nvmtl/nvk_icd.json"
+    /// ICD Vulkan por defecto. Preferimos MoltenVK; si no existe, caemos a NVK (NullMoth) si está.
+    static let defaultICD: String = {
+        let fm = FileManager.default
+        let candidates = [
+            "/usr/local/share/vulkan/icd.d/MoltenVK_icd.json",
+            "/opt/homebrew/share/vulkan/icd.d/MoltenVK_icd.json",
+            "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json",
+            "/usr/local/etc/vulkan/icd.d/MoltenVK_icd.json",
+            NSHomeDirectory() + "/.local/share/vulkan/icd.d/MoltenVK_icd.json",
+        ]
+        for c in candidates where fm.fileExists(atPath: c) { return c }
+        // fallback: NVK de NullMoth (hackintosh)
+        let nvk = "/Library/GPUBundles/nvmtl/nvk_icd.json"
+        if fm.fileExists(atPath: nvk) { return nvk }
+        return candidates[0]
+    }()
     static let metalPlugin = "/Library/GPUBundles/NVMTLDriver.bundle"
     static let forkRuntime = "/Library/GPUBundles/nvmtl/wine"
 

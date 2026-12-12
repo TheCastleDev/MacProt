@@ -10,7 +10,7 @@ enum Installer {
         return nil
     }
 
-    /// Crea el envoltorio que sustituye MoltenVK por el ICD NVK de NullMoth y escribe los metadatos.
+    /// Crea el envoltorio que configura el ICD Vulkan (preferencia MoltenVK) para DXVK/vkd3d y escribe los metadatos.
     @discardableResult
     static func installRuntime(tag: String, path: String, groups: [PatchGroup]) -> InstalledRuntime {
         let bin = path + "/bin"
@@ -21,7 +21,7 @@ enum Installer {
         let script = """
         #!/bin/bash
         # Generado por MacProt. Vulkan -> NVK nativo -> NVMTL/Metal 4 (RTX 4070).
-        # No se carga MoltenVK: el ICD de NullMoth habla directamente con el driver.
+        # Usa MoltenVK como ICD Vulkan (Vulkan→Metal). Si no hay MoltenVK, puede caer a NVK/NullMoth si existe.
         set -u
         SELF_DIR="$(cd "$(dirname "$0")/.." && pwd)"
         export VK_ICD_FILENAMES=\(shQuote(icd))

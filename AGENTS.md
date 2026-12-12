@@ -98,7 +98,7 @@ macOS x86_64 (MacProt Manager, SwiftUI + CLI)
  │    ├─ game-patches        → foco, activación, multi-launcher (INPUT)
  │    ├─ proton              → de-steamify, ntdll, FSR          (CORE)
  │    ├─ ge-video-rework     → multimedia                       (VIDEO)
- │    └─ nvk-bridge (propio) → env wrapper sin MoltenVK         (GPU)
+ │    └─ nvk-bridge (propio) → env wrapper vía MoltenVK (Vulkan→Metal)         (GPU)
  ├─ BuildPipeline: Wine de Valve (ValveSoftware/wine @ proton_11.0) + parches GE → Mach-O x86_64
  ├─ Installer: ~/Library/Application Support/MacProt/Runtimes/<tag>
  ├─ LauncherInstaller: detecta Heroic/Steam/NotProton y crea `MacProton - <base>` en

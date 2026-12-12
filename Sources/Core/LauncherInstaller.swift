@@ -286,8 +286,8 @@ enum LauncherInstaller {
         """ : ""
         return """
         #!/bin/bash
-        # \(tool): Wine Mach-O x86_64 con parches GE + ICD NVK de NullMoth.
-        # Vulkan -> NVK -> NVMTL -> Metal 4. No se carga MoltenVK. Generado por MacProt.
+        # \(tool): Wine Mach-O x86_64 con parches GE + ICD Vulkan (preferencia MoltenVK).
+        # Vulkan (MoltenVK) -> Metal. Se usa MoltenVK como ICD Vulkan (si está disponible). Generado por MacProt.
         # Relocatable: funciona aunque el runtime se mueva (DMG/otra máquina).
         set -u
         SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
