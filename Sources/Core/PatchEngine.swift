@@ -65,17 +65,41 @@ enum PatchEngine {
                             patchBinary: String, log: @escaping (String) -> Void) -> PatchApplyResult {
         var result = PatchApplyResult()
 
-        // Primero el script de preparación de GE-Proton, si existe.
+        // El script completo de GE espera un checkout de Proton con submódulos
+        // hermanos. MacProt compila Wine por separado, así que ejecuta la fase
+        // de Wine-Staging con las opciones indicadas por el tag de GE.
         let prep = repoRoot + "/" + PatchRules.protonPrepScript
         if FileManager.default.fileExists(atPath: prep) {
-            log("Preparando árbol Wine con protonprep-valve-staging.sh…")
-            makeExecutable(prep)
-            let r = shellRun("/bin/bash", args: [prep], cwd: wineRoot) { log($0) }
-            log(r.ok ? "  Preparación OK" : "  Preparación con avisos (código \(r.code))")
-            if !r.ok {
-                result.failed.append("protonprep-valve-staging.sh")
+            let staging = (wineRoot as NSString).deletingLastPathComponent + "/wine-staging/staging/patchinstall.py"
+            guard FileManager.default.fileExists(atPath: staging),
+                  let script = try? String(contentsOfFile: prep, encoding: .utf8),
+                  let start = script.range(of: "../wine-staging/staging/patchinstall.py") else {
+                log("No se encontró la fase Wine-Staging de este tag de GE.")
+                result.failed.append("Wine-Staging: preparación no disponible")
                 return result
             }
+            // Conserva los argumentos de la invocación multilínea de GE.
+            let tail = script[start.upperBound...]
+            let lines = tail.components(separatedBy: .newlines)
+            var arguments = ""
+            for line in lines {
+                arguments += " " + line.replacingOccurrences(of: "\\", with: "")
+                    .replacingOccurrences(of: "\"", with: "")
+                if !line.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("\\") { break }
+            }
+            let options = arguments.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+            guard options.contains("--all"), options.contains("--no-autoconf") else {
+                log("La invocación de Wine-Staging cambió en este tag.")
+                result.failed.append("Wine-Staging: argumentos desconocidos")
+                return result
+            }
+            log("Preparando Wine-Staging con las opciones de GE-Proton…")
+            let r = shellRun(staging, args: options, cwd: wineRoot) { log($0) }
+            guard r.ok else {
+                result.failed.append("Wine-Staging (código \(r.code))")
+                return result
+            }
+            log("  Wine-Staging preparado")
         }
 
         for group in groups {
