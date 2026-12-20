@@ -1,0 +1,13 @@
+[plugin]
+id = "macprot_compat"
+name = "MacProt Compatibility"
+author = "MacProt"
+description = "Steam compatibility settings and Windows game installs on macOS"
+version = "0.3.0"
+requires_cpp = false
+
+[backend]
+entry = "backend/main.lua"
+
+[frontend]
+entry = "frontend/index.tsx"

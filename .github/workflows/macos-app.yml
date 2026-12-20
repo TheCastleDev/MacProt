@@ -1,0 +1,51 @@
+name: MacProt macOS bundle
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macprot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: brew install cmake ninja bison flex gettext pkg-config freetype molten-vk vulkan-loader
+      - name: Build runtime
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$(brew --prefix gettext)/bin:$PATH"
+          ./build/macprot build GE-Proton11-14
+      - name: Bundle MoltenVK and Vulkan loader
+        run: |
+          set -euo pipefail
+          RT="$HOME/Library/Application Support/MacProt/Runtimes/GE-Proton11-14"
+          mkdir -p Resources/Vulkan/Frameworks "$RT/Vulkan/Frameworks"
+          cp "$(brew --prefix vulkan-loader)/lib/libvulkan.1.dylib" "$RT/Vulkan/libvulkan.1.dylib"
+          cp "$(brew --prefix molten-vk)/lib/libMoltenVK.dylib" "$RT/Vulkan/Frameworks/libMoltenVK.dylib"
+          cat > "$RT/Vulkan/MoltenVK_icd.json" <<'JSON'
+          {"file_format_version":"1.0.0","ICD":{"library_path":"Frameworks/libMoltenVK.dylib","api_version":"1.4.0","is_portability_driver":true}}
+          JSON
+          cp "$RT/Vulkan/libvulkan.1.dylib" Resources/Vulkan/
+          cp "$RT/Vulkan/MoltenVK_icd.json" Resources/Vulkan/
+          cp "$RT/Vulkan/Frameworks/libMoltenVK.dylib" Resources/Vulkan/Frameworks/
+          install_name_tool -change "$(brew --prefix vulkan-loader)/lib/libvulkan.1.dylib" '@rpath/libvulkan.1.dylib' "$RT/Vulkan/libvulkan.1.dylib"
+          install_name_tool -add_rpath '@loader_path' "$RT/Vulkan/libvulkan.1.dylib" || true
+          install_name_tool -change "$(brew --prefix molten-vk)/lib/libMoltenVK.dylib" '@rpath/libMoltenVK.dylib' "$RT/Vulkan/Frameworks/libMoltenVK.dylib"
+          install_name_tool -add_rpath '@loader_path' "$RT/Vulkan/Frameworks/libMoltenVK.dylib" || true
+          for f in "$RT/Vulkan/libvulkan.1.dylib" "$RT/Vulkan/Frameworks/libMoltenVK.dylib" Resources/Vulkan/libvulkan.1.dylib Resources/Vulkan/Frameworks/libMoltenVK.dylib; do codesign --force --sign - "$f"; done
+      - name: Build app and DMG
+        run: ./build.sh --dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MacProt-${{ github.ref_name }}-macOS-x86_64
+          path: build/MacProt-*.dmg
+          if-no-files-found: error
+          retention-days: 30

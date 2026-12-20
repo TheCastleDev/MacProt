@@ -4,9 +4,17 @@ import Foundation
 /// boot-args de NVRAM, el ICD NVK y, si se permite, la EFI/OpenCore en solo lectura.
 enum MachineProbe {
 
-    /// ICD Vulkan por defecto. Preferimos MoltenVK; si no existe, caemos a NVK (NullMoth) si está.
+    /// ICD MoltenVK empaquetado con la app/runtime; solo compatibilidad de desarrollo usa sistema.
     static let defaultICD: String = {
         let fm = FileManager.default
+        let exe = CommandLine.arguments.first ?? ""
+        let exeDir = ((exe as NSString).resolvingSymlinksInPath as NSString).deletingLastPathComponent
+        let bundled: [String] = [
+            Bundle.main.resourceURL?.appendingPathComponent("Vulkan/MoltenVK_icd.json").path,
+            (exeDir as NSString).appendingPathComponent("../Resources/Vulkan/MoltenVK_icd.json"),
+            (exeDir as NSString).appendingPathComponent("Vulkan/MoltenVK_icd.json")
+        ].compactMap { $0 }
+        if let path = bundled.first(where: { fm.fileExists(atPath: $0) }) { return path }
         let candidates = [
             "/usr/local/share/vulkan/icd.d/MoltenVK_icd.json",
             "/opt/homebrew/share/vulkan/icd.d/MoltenVK_icd.json",
@@ -15,9 +23,6 @@ enum MachineProbe {
             NSHomeDirectory() + "/.local/share/vulkan/icd.d/MoltenVK_icd.json",
         ]
         for c in candidates where fm.fileExists(atPath: c) { return c }
-        // fallback: NVK de NullMoth (hackintosh)
-        let nvk = "/Library/GPUBundles/nvmtl/nvk_icd.json"
-        if fm.fileExists(atPath: nvk) { return nvk }
         return candidates[0]
     }()
     static let metalPlugin = "/Library/GPUBundles/NVMTLDriver.bundle"

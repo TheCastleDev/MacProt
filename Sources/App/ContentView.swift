@@ -273,6 +273,27 @@ struct MacProtonView: View {
                 Text("La herramienta se llama «MacProton - <versión en la que se basa>». Se crea la carpeta de herramientas si no existe; no se tocan EFI, NVRAM ni el driver.")
                     .font(.caption).foregroundStyle(.secondary)
 
+                GroupBox("Millennium · Compatibilidad en Steam") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Usa la biblioteca y Propiedades nativas de Steam. Habilita juegos Windows y muestra la página Compatibilidad integrada que Steam oculta en macOS. MacProt guarda backups de sp.js, steam_dev.cfg y del plugin previo para poder restaurarlos.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Label(model.millenniumPluginInstalled ? "Plugin detectado" : "Plugin no instalado",
+                                  systemImage: model.millenniumPluginInstalled ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(model.millenniumPluginInstalled ? .green : .secondary)
+                            Spacer()
+                            Button(model.millenniumPluginInstalled ? "Quitar / restaurar backup" : "Instalar plugin") {
+                                if model.millenniumPluginInstalled { model.removeMillenniumPlugin() }
+                                else { model.installMillenniumPlugin() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Comprobar") { model.refreshMillenniumPluginState() }
+                        }
+                        Text("Al activar Windows, Steam puede descargar la versión Windows de juegos que también tienen versión Mac; los juegos solo para Mac pueden dejar de actualizarse hasta desactivar esta opción. Al pulsar Instalar, Steam abre su diálogo normal de descarga.")
+                            .font(.caption2).foregroundStyle(.orange)
+                    }.padding(6)
+                }
+
                 Picker("Versión base", selection: selectedID) {
                     ForEach(model.visibleReleases) { r in
                         Text(r.baseName).tag(r.id)

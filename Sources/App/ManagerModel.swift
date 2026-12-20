@@ -12,6 +12,7 @@ final class ManagerModel: ObservableObject {
     @Published var runtimes: [InstalledRuntime] = []
     @Published var launchers: [DetectedLauncher] = []
     @Published var installedTools: [InstalledMacProtonTool] = []
+    @Published var millenniumPluginInstalled = false
     @Published var selectedLauncherIDs: [String] = []
     @Published var selectedReleaseID: String?
     @Published var logLines: [String] = []
@@ -47,6 +48,7 @@ final class ManagerModel: ObservableObject {
         if selectedReleaseID == nil { selectedReleaseID = releases.first?.id }
         refreshRuntimes()
         refreshLaunchers()
+        refreshMillenniumPluginState()
         if settings.checkOnLaunch, let r = selectedRelease { check(release: r) }
     }
 
@@ -163,6 +165,34 @@ final class ManagerModel: ObservableObject {
     }
 
     // MARK: - MacProton en launchers
+
+    func refreshMillenniumPluginState() {
+        millenniumPluginInstalled = MillenniumPluginInstaller.isInstalled()
+    }
+
+    func installMillenniumPlugin() {
+        do {
+            try MillenniumPluginInstaller.install()
+            refreshMillenniumPluginState()
+            notice = "Integración nativa instalada con backup. Reinicia Steam para mostrar Compatibilidad en Propiedades y el botón Instalar de los juegos Windows."
+        } catch {
+            notice = error.localizedDescription
+            appendLog("ERROR plugin Millennium: \(error.localizedDescription)")
+        }
+    }
+
+    func removeMillenniumPlugin() {
+        do {
+            let nativeUIRestored = try MillenniumPluginInstaller.remove()
+            refreshMillenniumPluginState()
+            notice = nativeUIRestored
+                ? "Integración retirada: se restauró sp.js y el plugin previo; se desactivó la opción Windows añadida por MacProt. Reinicia Steam."
+                : "Integración retirada y configuración Windows restaurada. Steam cambió sp.js desde el último parche, así que conservé el archivo actual y el backup en ~/Library/Application Support/MacProt/Backups/Steam."
+        } catch {
+            notice = error.localizedDescription
+            appendLog("ERROR plugin Millennium: \(error.localizedDescription)")
+        }
+    }
 
     var toolNameForSelection: String? {
         guard let r = selectedRelease else { return nil }

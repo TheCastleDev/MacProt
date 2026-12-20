@@ -1,31 +1,17 @@
-# macprot_compat (Millennium plugin, experimental)
+# MacProt Compatibility (Millennium)
 
-Plugin base para integrar MacProt con Steam vía [Millennium](https://github.com/SteamClientHomebrew/Millennium).
+Este plugin deja que Steam use sus vistas nativas. No crea controles propios:
 
-## Estado real
+- `millennium.toml` declara `requires_cpp = false` porque este plugin no carga
+  código C++ propio. Los plugins que necesiten un módulo C++ nativo deben poner
+  `requires_cpp = true` dentro de `[plugin]`; el gestor de Millennium muestra
+  entonces una etiqueta morada **C++** al lado de la versión.
 
-- Millennium **no soporta macOS oficialmente** todavía (upstream actual: Windows/Linux). Este plugin está preparado para la estructura de plugins Millennium (Lua backend + frontend), pero **requiere** un port de Millennium a macOS (Intel primero, luego Apple Silicon).
-- MacProt ya instala la herramienta de compatibilidad en `~/Library/Application Support/Steam/compatibilitytools.d/MacProton - <base>`. Eso es lo que Steam/NotProton espera a nivel de compat tool.
-- Steam macOS nativo no expone Steam Play igual que Linux; la inyección/compatibilidad completa depende de un loader tipo NotProton/Millennium-port.
+- La biblioteca muestra el botón nativo **Instalar** para títulos Windows mediante `steam_dev.cfg`; Steam presenta su propio diálogo de instalación.
+- Propiedades muestra la página nativa **Compatibilidad** de Steam. Steam la oculta en macOS, así que MacProt aplica un cambio acotado y reversible a las dos comprobaciones de esa página en `steamui/sp.js`.
+- Antes de modificar `sp.js` o `steam_dev.cfg`, MacProt guarda copia en `~/Library/Application Support/MacProt/Backups/Steam/`. Al retirar el plugin restaura solo la UI si sigue siendo la versión parcheada y elimina solo la opción que añadió.
+- Si Steam actualiza `sp.js`, MacProt reconoce el archivo nuevo y vuelve a respaldarlo antes de aplicar el parche. Si cambia el código que se esperaba, falla sin modificarlo.
 
-## Qué hace hoy
+Reinicia Steam después de instalar o retirar el plugin para que la biblioteca y Propiedades carguen el cambio. Los juegos que tengan versiones Windows y Mac pueden elegir el depot Windows mientras la opción siga activa.
 
-Backend Lua (`backend/main.lua`):
-- `GetStatus()`: lista runtimes MacProt instalados y tools `MacProton -*` en `compatibilitytools.d`.
-- `Log(msg)`: escribe en el log de Millennium.
-
-Frontend (`frontend/index.js`): stub mínimo que consulta el backend y deja el objeto en `window.MacProtCompat` para desarrollo.
-
-## Instalación manual (cuando haya Millennium en macOS)
-
-Copiar esta carpeta a:
-
-```bash
-~/Library/Application Support/Millennium/plugins/macprot_compat
-```
-
-## Objetivo siguiente
-
-- Portar el loader de Millennium a macOS x86_64 (Steam Intel) y luego universal/arm64.
-- Añadir UI en propiedades de juego para seleccionar tool MacProton y aplicar launch options/env sin args DLL manuales.
-- Usar la API de Steam Client (`SteamClient.Apps.SetAppLaunchOptions`, compat tool settings) cuando esté disponible en el runtime macOS.
+La referencia NotProton hace algo más profundo: inyecta una dylib en el proceso nativo Steam y engancha el gestor C++ de compatibilidad. Su dylib publicada deja x86_64 como stub; por tanto no habilita ese mecanismo en este Mac Intel. MacProt evita copiar ese código y usa el hook reversible de la interfaz nativa que trae Steam.

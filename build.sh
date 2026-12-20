@@ -9,6 +9,25 @@ APP="$OUT/MacProt Manager.app"
 BIN="$APP/Contents/MacOS/MacProt"
 SDK="${SDKROOT:-/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk}"
 CLI="$OUT/macprot"
+MODULE_CACHE="$OUT/swift-module-cache"
+PLUGIN="$ROOT/millennium-plugin"
+PLUGIN_FRONTEND="$PLUGIN/.millennium/Dist/index.js"
+
+# Millennium carga el bundle generado en .millennium/Dist, no el TSX de fuente.
+if [[ ! -f "$PLUGIN_FRONTEND" || "$PLUGIN/frontend/index.tsx" -nt "$PLUGIN_FRONTEND" || "$PLUGIN/backend/main.lua" -nt "$PLUGIN_FRONTEND" || "$PLUGIN/plugin.json" -nt "$PLUGIN_FRONTEND" ]]; then
+  if [[ -x "$PLUGIN/node_modules/.bin/millennium-ttc" ]]; then
+    (cd "$PLUGIN" && "$PLUGIN/node_modules/.bin/millennium-ttc" --no-update --build prod)
+  elif [[ -x "$HOME/.bun/bin/bun" && -f "$HOME/MacProt/Sources/Millennium/src/typescript/ttc/src/index.ts" ]]; then
+    (cd "$PLUGIN" && "$HOME/.bun/bin/bun" "$HOME/MacProt/Sources/Millennium/src/typescript/ttc/src/index.ts" --no-update --build prod --target "$PLUGIN")
+  else
+    echo "Falta compilar Millennium-Plugin/.millennium/Dist/index.js. Instala millennium-ttc (bun install en millennium-plugin) y vuelve a compilar." >&2
+    exit 1
+  fi
+fi
+if [[ ! -s "$PLUGIN_FRONTEND" ]]; then
+  echo "El bundle frontend de Millennium no se generó correctamente." >&2
+  exit 1
+fi
 
 mkdir -p "$APP/Contents/MacOS" "$OUT"
 rm -f "$BIN" "$CLI"
@@ -16,6 +35,7 @@ rm -f "$BIN" "$CLI"
 echo "Compilando con Swift $(swift --version 2>&1 | head -1)…"
 
 swiftc -O -parse-as-library -swift-version 5 \
+  -module-cache-path "$MODULE_CACHE" \
   -sdk "$SDK" \
   -framework SwiftUI -framework Combine -framework AppKit \
   -o "$BIN" \
@@ -23,6 +43,7 @@ swiftc -O -parse-as-library -swift-version 5 \
 
 # La CLI se compila aparte: comparte Core pero no tiene @main de SwiftUI.
 swiftc -O -swift-version 5 -sdk "$SDK" \
+  -module-cache-path "$MODULE_CACHE" \
   -o "$CLI" \
   "$ROOT"/Sources/Core/*.swift "$ROOT"/tools/cli.swift
 
@@ -49,6 +70,20 @@ PLIST
 
 touch "$APP"
 
+# El instalador de Millennium usa recursos dentro de la app; no depende del checkout.
+mkdir -p "$APP/Contents/Resources"
+if [ -d "$ROOT/millennium-plugin" ]; then
+  PLUGIN_DEST="$APP/Contents/Resources/Millennium-Plugin/macprot_compat"
+  rm -rf "$APP/Contents/Resources/Millennium-Plugin"
+  mkdir -p "$PLUGIN_DEST/.millennium/Dist" "$PLUGIN_DEST/backend" "$PLUGIN_DEST/frontend"
+  cp "$PLUGIN/plugin.json" "$PLUGIN_DEST/plugin.json"
+  cp "$PLUGIN/.millennium/Dist/index.js" "$PLUGIN_DEST/.millennium/Dist/index.js"
+  cp "$PLUGIN/backend/main.lua" "$PLUGIN_DEST/backend/main.lua"
+  cp "$PLUGIN/frontend/index.tsx" "$PLUGIN_DEST/frontend/index.tsx"
+  cp "$PLUGIN/README.md" "$PLUGIN_DEST/README.md"
+  cp "$PLUGIN/millennium.toml" "$PLUGIN_DEST/millennium.toml"
+fi
+
 echo "App: $APP"
 echo "CLI: $CLI"
 
@@ -69,14 +104,24 @@ if [[ "$MODE" == "--dmg" ]]; then
   rm -rf "$DMG_STAGING"
   mkdir -p "$DMG_STAGING/Runtimes"
   ditto "$APP" "$DMG_STAGING/MacProt Manager.app"
+  if [ -d "$ROOT/Resources/Vulkan" ]; then
+    mkdir -p "$DMG_STAGING/MacProt Manager.app/Contents/Resources/Vulkan"
+    ditto "$ROOT/Resources/Vulkan/." "$DMG_STAGING/MacProt Manager.app/Contents/Resources/Vulkan/"
+  fi
   cp "$CLI" "$DMG_STAGING/macprot"
   chmod +x "$DMG_STAGING/macprot"
   ln -s /Applications "$DMG_STAGING/Applications"
 
   # Plugin Millennium (opcional) para pestaña/controles de compatibilidad en Steam.
   if [ -d "$ROOT/millennium-plugin" ]; then
-    mkdir -p "$DMG_STAGING/Millennium-Plugin"
-    ditto "$ROOT/millennium-plugin" "$DMG_STAGING/Millennium-Plugin/macprot_compat"
+    PLUGIN_DEST="$DMG_STAGING/Millennium-Plugin/macprot_compat"
+    mkdir -p "$PLUGIN_DEST/.millennium/Dist" "$PLUGIN_DEST/backend" "$PLUGIN_DEST/frontend"
+    cp "$PLUGIN/plugin.json" "$PLUGIN_DEST/plugin.json"
+    cp "$PLUGIN/.millennium/Dist/index.js" "$PLUGIN_DEST/.millennium/Dist/index.js"
+    cp "$PLUGIN/backend/main.lua" "$PLUGIN_DEST/backend/main.lua"
+    cp "$PLUGIN/frontend/index.tsx" "$PLUGIN_DEST/frontend/index.tsx"
+    cp "$PLUGIN/README.md" "$PLUGIN_DEST/README.md"
+    cp "$PLUGIN/millennium.toml" "$PLUGIN_DEST/millennium.toml"
     echo "Incluido plugin Millennium: macprot_compat"
   fi
   # Código fuente Millennial clonado (referencia/port macOS) si existe.
@@ -137,6 +182,10 @@ CMD
     RT_NAME="$(basename "$RUNTIME_SRC")"
     echo "Incluyendo runtime $RT_NAME desde: $RUNTIME_SRC"
     ditto "$RUNTIME_SRC" "$DMG_STAGING/Runtimes/$RT_NAME"
+    if [ -d "$ROOT/Resources/Vulkan" ]; then
+      mkdir -p "$DMG_STAGING/Runtimes/$RT_NAME/Vulkan"
+      ditto "$ROOT/Resources/Vulkan/." "$DMG_STAGING/Runtimes/$RT_NAME/Vulkan/"
+    fi
   else
     echo "Aviso: no se encontró runtime en $RUNTIME_SRC (el DMG llevará solo la app)."
     echo "       Exporta MACPROT_DMG_RUNTIME=/ruta/al/runtime para incluirlo."

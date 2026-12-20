@@ -16,16 +16,16 @@ enum Installer {
         let bin = path + "/bin"
         try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
 
-        let icd = MachineProbe.defaultICD
+        let icd = "$SELF_DIR/Vulkan/MoltenVK_icd.json"
         let wine = wineBinary(in: path) ?? "\(bin)/wine64"
         let script = """
         #!/bin/bash
-        # Generado por MacProt. Vulkan -> NVK nativo -> NVMTL/Metal 4 (RTX 4070).
-        # Usa MoltenVK como ICD Vulkan (Vulkan→Metal). Si no hay MoltenVK, puede caer a NVK/NullMoth si existe.
+        # Generado por MacProt. Vulkan empaquetado (MoltenVK) -> Metal.
         set -u
         SELF_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-        export VK_ICD_FILENAMES=\(shQuote(icd))
-        export VK_DRIVER_FILES=\(shQuote(icd))
+        export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-$SELF_DIR/Vulkan/MoltenVK_icd.json}"
+        export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}"
+        export DYLD_LIBRARY_PATH="$SELF_DIR/Vulkan:$SELF_DIR/Vulkan/Frameworks${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
         unset DYLD_INSERT_LIBRARIES
         export WINEDEBUG="${WINEDEBUG:--all}"
         # macOS: winebus descarta los gamepads del bus IOHID como hidraw salvo

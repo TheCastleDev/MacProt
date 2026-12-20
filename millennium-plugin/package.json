@@ -1,0 +1,12 @@
+{
+  "name": "macprot_compat",
+  "version": "0.3.0",
+  "scripts": {
+    "dev": "millennium-ttc --no-update --build dev",
+    "build": "millennium-ttc --no-update --build prod"
+  },
+  "devDependencies": {
+    "@steambrew/ttc": "3.3.7",
+    "typescript": "5.9.3"
+  }
+}

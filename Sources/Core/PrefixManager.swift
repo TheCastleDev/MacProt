@@ -64,10 +64,12 @@ enum PrefixManager {
         } else {
             wineRoot = ""
         }
+        let runtimeICD = !wineRoot.isEmpty && FileManager.default.fileExists(atPath: wineRoot + "/Vulkan/MoltenVK_icd.json")
+            ? wineRoot + "/Vulkan/MoltenVK_icd.json" : MachineProbe.defaultICD
         var env: [String: String] = [
             "WINEPREFIX": game.prefixPath,
-            "VK_ICD_FILENAMES": MachineProbe.defaultICD,
-            "VK_DRIVER_FILES": MachineProbe.defaultICD,
+            "VK_ICD_FILENAMES": runtimeICD,
+            "VK_DRIVER_FILES": runtimeICD,
             "WINEDEBUG": game.logToPrefix ? "-all,+seh" : "-all",
             "PROTON_ENABLE_HIDRAW": game.enableHidraw ? "1" : "0",
             "DXVK_LOG_LEVEL": "none",
@@ -76,6 +78,7 @@ enum PrefixManager {
         if !wineRoot.isEmpty {
             env["WINEDATADIR"] = wineRoot + "/share/wine"
             env["WINESERVER"] = wineRoot + "/bin/wineserver"
+            env["DYLD_LIBRARY_PATH"] = wineRoot + "/Vulkan:" + wineRoot + "/Vulkan/Frameworks"
         }
         if !game.dxvkHud.trim().isEmpty { env["DXVK_HUD"] = game.dxvkHud.trim() }
         if game.esync { env["WINEESYNC"] = "1" }

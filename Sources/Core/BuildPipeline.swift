@@ -561,19 +561,16 @@ enum BuildPipeline {
         guard FileManager.default.isExecutableFile(atPath: configure) else {
             throw BuildError.failed("configure", ShellResult(code: 1, stdout: "", stderr: "No existe \(configure)"))
         }
-        // Vulkan: el loader de NullMoth vive en /Library/GPUBundles/nvmtl y no
-        // hay cabeceras; `configure` falla con "library 'vulkan' not found" y
-        // Wine se compila SIN Vulkan en silencio (win32u: "Wine was built without
-        // Vulkan support"), con lo que DXVK no crea device y el juego crashea.
-        // Fijamos el soname absoluto del loader en la caché de configure.
+        // El loader se empaqueta junto al runtime. Se configura con nombre simple
+        // para que dlopen lo resuelva mediante DYLD_LIBRARY_PATH al ejecutar.
         let vulkanLoaders = [
-            "/Library/GPUBundles/nvmtl/libvulkan.1.dylib",
+            NSHomeDirectory() + "/MacProt/Toolchains/vulkan/lib/libvulkan.1.dylib",
             "/usr/local/lib/libvulkan.1.dylib",
             "/opt/homebrew/lib/libvulkan.1.dylib"
         ]
         let vulkanLoader = vulkanLoaders.first { FileManager.default.fileExists(atPath: $0) }
         if let vulkanLoader {
-            toolEnv["ac_cv_lib_soname_vulkan"] = vulkanLoader
+            toolEnv["ac_cv_lib_soname_vulkan"] = "libvulkan.1.dylib"
             log("  Vulkan: loader \(vulkanLoader)")
         } else {
             log("  Aviso: no se encontró loader Vulkan; Wine saldrá sin soporte Vulkan")
@@ -596,13 +593,13 @@ enum BuildPipeline {
                     stderr: "Wine se configuró sin Vulkan y no hay loader del sistema; DXVK no funcionaría"))
             }
             cfgText = cfgText.replacingOccurrences(of: "/* #undef SONAME_LIBVULKAN */",
-                                                   with: "#define SONAME_LIBVULKAN \"\(vulkanLoader)\"")
+                                                   with: "#define SONAME_LIBVULKAN \"libvulkan.1.dylib\"")
             guard cfgText.contains("#define SONAME_LIBVULKAN") else {
                 throw BuildError.failed("Vulkan", ShellResult(code: 1, stdout: "",
                     stderr: "No se pudo definir SONAME_LIBVULKAN en config.h"))
             }
             try cfgText.write(toFile: configHeader, atomically: true, encoding: .utf8)
-            log("  Vulkan: SONAME_LIBVULKAN inyectado en config.h (\(vulkanLoader))")
+            log("  Vulkan: SONAME_LIBVULKAN configurado para loader empaquetado (\(vulkanLoader))")
         }
 
         restoreQuotedDirsAfterConfigure(in: wineRepo, log: log)
@@ -676,7 +673,23 @@ enum BuildPipeline {
             guard cp.ok else { throw BuildError.failed("copiar runtime", cp) }
         }
 
-        // 5. Instalador del runtime (env NVK + metadatos).
+        // Copia loader e ICD Vulkan al runtime para que quede reubicable.
+        let vulkanDir = runtime + "/Vulkan"
+        let frameworkDir = vulkanDir + "/Frameworks"
+        try FileManager.default.createDirectory(atPath: frameworkDir, withIntermediateDirectories: true)
+        let sdkRoots = ["/usr/local", "/opt/homebrew"]
+        guard let sdkRoot = sdkRoots.first(where: { FileManager.default.fileExists(atPath: $0 + "/lib/libvulkan.1.dylib") && FileManager.default.fileExists(atPath: $0 + "/lib/libMoltenVK.dylib") }) else {
+            throw BuildError.failed("MoltenVK", ShellResult(code: 1, stdout: "", stderr: "Instala MoltenVK y vulkan-loader en el entorno de build; el runtime no se publicará sin Vulkan autocontenido."))
+        }
+        for (source, destination) in [(sdkRoot + "/lib/libvulkan.1.dylib", vulkanDir + "/libvulkan.1.dylib"), (sdkRoot + "/lib/libMoltenVK.dylib", frameworkDir + "/libMoltenVK.dylib")] {
+            try FileManager.default.removeItem(atPath: destination)
+            try FileManager.default.copyItem(atPath: source, toPath: destination)
+        }
+        let icd = ["file_format_version":"1.0.0", "ICD":["library_path":"Frameworks/libMoltenVK.dylib", "api_version":"1.4.0", "is_portability_driver":true]] as [String: Any]
+        let icdData = try JSONSerialization.data(withJSONObject: icd, options: [.prettyPrinted, .sortedKeys])
+        try icdData.write(to: URL(fileURLWithPath: vulkanDir + "/MoltenVK_icd.json"), options: .atomic)
+
+        // 5. Instalador del runtime (MoltenVK empaquetado + metadatos).
         let installed = Installer.installRuntime(tag: tag, path: runtime, groups: groups)
         progress?(1.0, "Listo: \(runtime)")
         _ = installed
