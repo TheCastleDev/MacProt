@@ -307,7 +307,7 @@ enum LauncherInstaller {
         WINE_ROOT="$(cd "$(dirname "$WINE")/.." && pwd)"
         export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-$WINE_ROOT/Vulkan/MoltenVK_icd.json}"
         export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}"
-        export DYLD_LIBRARY_PATH="$WINE_ROOT/Vulkan:$WINE_ROOT/Vulkan/Frameworks${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+        export DYLD_LIBRARY_PATH="$WINE_ROOT/lib/macprot-deps:$WINE_ROOT/Vulkan:$WINE_ROOT/Vulkan/Frameworks${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
         unset DYLD_INSERT_LIBRARIES
         if [ -z "${WINEPREFIX:-}" ]; then WINEPREFIX=\(shQuote(prefix)); fi
         export WINEPREFIX

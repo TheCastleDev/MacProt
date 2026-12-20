@@ -30,16 +30,12 @@ enum BuildPipeline {
         let bin = root + "/bin"
         let clang = bin + "/x86_64-w64-mingw32-clang"
         if FileManager.default.isExecutableFile(atPath: clang) { return bin }
-        log("Descargando cross-compilador PE (llvm-mingw)…")
+        log("Preparando cross-compilador PE incluido (llvm-mingw)…")
         try FileManager.default.createDirectory(atPath: peToolchainDir, withIntermediateDirectories: true)
-        let archive = peToolchainDir + "/llvm-mingw.tar.xz"
-        guard let curl = resolve("curl", preferred: "/usr/bin/curl"),
-              let tar = resolve("tar", preferred: "/usr/bin/tar") else {
-            throw BuildError.missingTool("curl/tar")
+        guard let archive = BundledBuildTools.resource("llvm-mingw.tar.xz") else {
+            throw BuildError.missingTool("llvm-mingw incluido en MacProt")
         }
-        let dl = shellRun(curl, args: ["-fL", "--retry", "2", "-o", archive, peToolchainURL]) { log($0) }
-        guard dl.ok else { throw BuildError.failed("descargar llvm-mingw", dl) }
-        let ex = shellRun(tar, args: ["-xf", archive, "-C", peToolchainDir]) { log($0) }
+        let ex = shellRun("/usr/bin/tar", args: ["-xf", archive.path, "-C", peToolchainDir]) { log($0) }
         guard ex.ok else { throw BuildError.failed("extraer llvm-mingw", ex) }
         guard FileManager.default.isExecutableFile(atPath: clang) else {
             throw BuildError.failed("llvm-mingw", ShellResult(code: 1, stdout: "", stderr: "No apareció \(clang)"))
@@ -447,6 +443,7 @@ enum BuildPipeline {
                       groups: [PatchGroup],
                       log: @escaping (String) -> Void,
                       progress: ((Double, String) -> Void)? = nil) throws -> InstalledRuntime {
+        let gnuTools = try BundledBuildTools.prepare(log: log)
         try verifyTools(settings: settings)
         let git = resolve("git", preferred: settings.gitPath)!
         let patch = resolve("patch", preferred: settings.patchPath)!
@@ -529,7 +526,7 @@ enum BuildPipeline {
         fixQuotedDirsDuringConfigure(in: wineRepo, log: log)
         log("Parches: \(applied.applied.count) aplicados, \(applied.skipped.count) ya incluidos, \(applied.failed.count) fallidos.")
         if !applied.failed.isEmpty {
-            log("Aviso: los parches fallidos se omiten. Revisa el log antes de usar el runtime.")
+            throw BuildError.failed("parches GE-Proton", ShellResult(code: 1, stdout: "", stderr: "\(applied.failed.count) parches fallaron. Primer fallo: \(applied.failed[0]). Esta versión necesita adaptar los parches antes de compilar."))
         }
 
         // 4. Generar configure y configurar.
@@ -540,17 +537,11 @@ enum BuildPipeline {
             "GIT_TERMINAL_PROMPT": "0", "GIT_ASKPASS": "/usr/bin/true"
         ]
         let peBin = try ensurePECrossCompiler(log: log)
-        let brewPath = peBin + ":/usr/local/opt/bison/bin:/usr/local/opt/flex/bin:/usr/local/opt/gettext/bin:" +
-            (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
-        toolEnv["PATH"] = brewPath
-        var pkgPaths: [String] = []
-        for p in ["/usr/local/opt/freetype/lib/pkgconfig", "/usr/local/lib/pkgconfig"] {
-            if FileManager.default.fileExists(atPath: p) { pkgPaths.append(p) }
-        }
-        if !pkgPaths.isEmpty {
-            toolEnv["PKG_CONFIG_PATH"] = pkgPaths.joined(separator: ":") + ":" +
-                (ProcessInfo.processInfo.environment["PKG_CONFIG_PATH"] ?? "")
-        }
+        toolEnv["PATH"] = peBin + ":" + gnuTools + "/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        toolEnv["BISON_PKGDATADIR"] = gnuTools + "/opt/bison/share/bison"
+        toolEnv["M4"] = gnuTools + "/bin/m4"
+        toolEnv["ACLOCAL_PATH"] = gnuTools + "/opt/automake/share/aclocal:" + gnuTools + "/opt/bison/share/aclocal"
+        toolEnv["PKG_CONFIG_PATH"] = gnuTools + "/opt/vulkan-loader/lib/pkgconfig:" + gnuTools + "/opt/freetype/lib/pkgconfig"
 
         let autogen = wineRepo + "/autogen.sh"
         if FileManager.default.fileExists(atPath: autogen) {
@@ -563,11 +554,7 @@ enum BuildPipeline {
         }
         // El loader se empaqueta junto al runtime. Se configura con nombre simple
         // para que dlopen lo resuelva mediante DYLD_LIBRARY_PATH al ejecutar.
-        let vulkanLoaders = [
-            NSHomeDirectory() + "/MacProt/Toolchains/vulkan/lib/libvulkan.1.dylib",
-            "/usr/local/lib/libvulkan.1.dylib",
-            "/opt/homebrew/lib/libvulkan.1.dylib"
-        ]
+        let vulkanLoaders = [gnuTools + "/opt/vulkan-loader/lib/libvulkan.1.dylib"]
         let vulkanLoader = vulkanLoaders.first { FileManager.default.fileExists(atPath: $0) }
         if let vulkanLoader {
             toolEnv["ac_cv_lib_soname_vulkan"] = "libvulkan.1.dylib"
@@ -624,7 +611,7 @@ enum BuildPipeline {
         let make = resolve("make", preferred: "/usr/bin/make")!
         var makeEnv = toolEnv
         makeEnv.removeValue(forKey: "PE_ARCHS")
-        let bison = "/usr/local/opt/bison/bin/bison"
+        let bison = gnuTools + "/bin/bison"
         if FileManager.default.isExecutableFile(atPath: bison) {
             // Algunas reglas usan `bison` literal; lo fijamos en el Makefile generado.
             if let mk = try? String(contentsOfFile: wineRepo + "/Makefile", encoding: .utf8) {
@@ -677,13 +664,12 @@ enum BuildPipeline {
         let vulkanDir = runtime + "/Vulkan"
         let frameworkDir = vulkanDir + "/Frameworks"
         try FileManager.default.createDirectory(atPath: frameworkDir, withIntermediateDirectories: true)
-        let sdkRoots = ["/usr/local", "/opt/homebrew"]
-        guard let sdkRoot = sdkRoots.first(where: { FileManager.default.fileExists(atPath: $0 + "/lib/libvulkan.1.dylib") && FileManager.default.fileExists(atPath: $0 + "/lib/libMoltenVK.dylib") }) else {
-            throw BuildError.failed("MoltenVK", ShellResult(code: 1, stdout: "", stderr: "Instala MoltenVK y vulkan-loader en el entorno de build; el runtime no se publicará sin Vulkan autocontenido."))
-        }
-        for (source, destination) in [(sdkRoot + "/lib/libvulkan.1.dylib", vulkanDir + "/libvulkan.1.dylib"), (sdkRoot + "/lib/libMoltenVK.dylib", frameworkDir + "/libMoltenVK.dylib")] {
-            try FileManager.default.removeItem(atPath: destination)
-            try FileManager.default.copyItem(atPath: source, toPath: destination)
+        let runtimeLib = runtime + "/lib/macprot-deps"
+        if FileManager.default.fileExists(atPath: runtimeLib) { try FileManager.default.removeItem(atPath: runtimeLib) }
+        try FileManager.default.copyItem(atPath: gnuTools + "/runtime-lib", toPath: runtimeLib)
+        for (source, destination) in [(gnuTools + "/opt/vulkan-loader/lib/libvulkan.1.dylib", vulkanDir + "/libvulkan.1.dylib"), (gnuTools + "/opt/molten-vk/lib/libMoltenVK.dylib", frameworkDir + "/libMoltenVK.dylib")] {
+            if FileManager.default.fileExists(atPath: destination) { try FileManager.default.removeItem(atPath: destination) }
+            try FileManager.default.copyItem(atPath: (source as NSString).resolvingSymlinksInPath, toPath: destination)
         }
         let icd = ["file_format_version":"1.0.0", "ICD":["library_path":"Frameworks/libMoltenVK.dylib", "api_version":"1.4.0", "is_portability_driver":true]] as [String: Any]
         let icdData = try JSONSerialization.data(withJSONObject: icd, options: [.prettyPrinted, .sortedKeys])

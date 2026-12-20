@@ -16,7 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install build dependencies
-        run: brew install cmake ninja bison flex gettext pkg-config freetype molten-vk vulkan-loader
+        run: brew install autoconf automake bison flex gettext libtool m4 pkgconf molten-vk vulkan-loader freetype
+      - name: Build manager with bundled tools
+        run: ./build.sh
       - name: Build runtime
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'

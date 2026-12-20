@@ -78,7 +78,7 @@ enum PrefixManager {
         if !wineRoot.isEmpty {
             env["WINEDATADIR"] = wineRoot + "/share/wine"
             env["WINESERVER"] = wineRoot + "/bin/wineserver"
-            env["DYLD_LIBRARY_PATH"] = wineRoot + "/Vulkan:" + wineRoot + "/Vulkan/Frameworks"
+            env["DYLD_LIBRARY_PATH"] = wineRoot + "/lib/macprot-deps:" + wineRoot + "/Vulkan:" + wineRoot + "/Vulkan/Frameworks"
         }
         if !game.dxvkHud.trim().isEmpty { env["DXVK_HUD"] = game.dxvkHud.trim() }
         if game.esync { env["WINEESYNC"] = "1" }

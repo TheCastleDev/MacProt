@@ -13,6 +13,21 @@ MODULE_CACHE="$OUT/swift-module-cache"
 PLUGIN="$ROOT/millennium-plugin"
 PLUGIN_FRONTEND="$PLUGIN/.millennium/Dist/index.js"
 
+# Las herramientas se preparan en la máquina de empaquetado y viajan en la app.
+TOOLS="$OUT/BuildTools"
+mkdir -p "$TOOLS"
+if [[ ! -s "$TOOLS/gnu-tools.tar.gz" || "$ROOT/tools/package-build-tools.py" -nt "$TOOLS/gnu-tools.tar.gz" ]]; then
+  python3 "$ROOT/tools/package-build-tools.py" "$TOOLS/gnu-tools.tar.gz"
+fi
+if [[ ! -s "$TOOLS/llvm-mingw.tar.xz" ]]; then
+  if [[ -s "$HOME/MacProt/Toolchains/llvm-mingw.tar.xz" ]]; then
+    cp "$HOME/MacProt/Toolchains/llvm-mingw.tar.xz" "$TOOLS/llvm-mingw.tar.xz"
+  else
+    /usr/bin/curl -fL --retry 3 -o "$TOOLS/llvm-mingw.tar.xz.tmp" "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-macos-universal.tar.xz"
+    mv "$TOOLS/llvm-mingw.tar.xz.tmp" "$TOOLS/llvm-mingw.tar.xz"
+  fi
+fi
+
 # Millennium carga el bundle generado en .millennium/Dist, no el TSX de fuente.
 if [[ ! -f "$PLUGIN_FRONTEND" || "$PLUGIN/frontend/index.tsx" -nt "$PLUGIN_FRONTEND" || "$PLUGIN/backend/main.lua" -nt "$PLUGIN_FRONTEND" || "$PLUGIN/plugin.json" -nt "$PLUGIN_FRONTEND" ]]; then
   if [[ -x "$PLUGIN/node_modules/.bin/millennium-ttc" ]]; then
@@ -72,6 +87,10 @@ touch "$APP"
 
 # El instalador de Millennium usa recursos dentro de la app; no depende del checkout.
 mkdir -p "$APP/Contents/Resources"
+mkdir -p "$APP/Contents/Resources/BuildTools"
+cp "$TOOLS/gnu-tools.tar.gz" "$TOOLS/llvm-mingw.tar.xz" "$APP/Contents/Resources/BuildTools/"
+# La CLI distribuida junto al bundle utiliza estos mismos archivos.
+cp "$TOOLS/gnu-tools.tar.gz" "$TOOLS/llvm-mingw.tar.xz" "$OUT/"
 if [ -d "$ROOT/millennium-plugin" ]; then
   PLUGIN_DEST="$APP/Contents/Resources/Millennium-Plugin/macprot_compat"
   rm -rf "$APP/Contents/Resources/Millennium-Plugin"

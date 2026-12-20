@@ -25,7 +25,7 @@ enum Installer {
         SELF_DIR="$(cd "$(dirname "$0")/.." && pwd)"
         export VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-$SELF_DIR/Vulkan/MoltenVK_icd.json}"
         export VK_DRIVER_FILES="${VK_DRIVER_FILES:-$VK_ICD_FILENAMES}"
-        export DYLD_LIBRARY_PATH="$SELF_DIR/Vulkan:$SELF_DIR/Vulkan/Frameworks${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+        export DYLD_LIBRARY_PATH="$SELF_DIR/lib/macprot-deps:$SELF_DIR/Vulkan:$SELF_DIR/Vulkan/Frameworks${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
         unset DYLD_INSERT_LIBRARIES
         export WINEDEBUG="${WINEDEBUG:--all}"
         # macOS: winebus descarta los gamepads del bus IOHID como hidraw salvo

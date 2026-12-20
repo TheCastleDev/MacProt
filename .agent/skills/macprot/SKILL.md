@@ -26,6 +26,9 @@ Lee primero el [`AGENTS.md`](../../../AGENTS.md): es la fuente canónica del har
 
 ## Build y errores que hay que evitar
 
+- El bundle incluye `Resources/BuildTools/gnu-tools.tar.gz` y `llvm-mingw.tar.xz`. `BundledBuildTools` los prepara en `~/MacProt/Toolchains` y configura las rutas de Autoconf, Bison, Flex, gettext y FreeType. Homebrew se usa al empaquetar MacProt, no en la máquina del usuario. La compilación de Wine aún requiere las herramientas de desarrollo de Apple instaladas en macOS.
+- Si GE-Proton cambia y fallan parches, `BuildPipeline` detiene el build antes de `autogen.sh`. Un resultado parcial no se instala como runtime válido. Revisa el primer parche fallido y adapta los parches a ese tag antes de reintentar.
+
 - Las correcciones macOS de GE-Proton viven en `Sources/Core/BuildPipeline.swift`; no arreglar el árbol parcheado a mano y olvidarlo. El historial de `AGENTS.md` §§3.8–3.24 explica por qué.
 - Mantener el commit Wine del gitlink de GE; la punta de `proton_11.0` no tiene los símbolos que necesitan los parches de mando.
 - Wine necesita DLL PE x86_64. `--enable-archs=none` puede responder `wine --version` y aun así fallar al iniciar con `ntdll.dll error c0000135`.

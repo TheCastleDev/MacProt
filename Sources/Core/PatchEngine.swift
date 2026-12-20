@@ -60,7 +60,7 @@ enum PatchEngine {
     // MARK: - Aplicación local
 
     /// Aplica los parches de los grupos seleccionados a un árbol de Wine ya clonado.
-    /// No aborta: registra cada parche como aplicado, ya incluido o fallido para que la UI lo muestre.
+    /// Registra los parches fallidos para impedir compilar un runtime incompleto.
     static func applyGroups(repoRoot: String, wineRoot: String, groups: [PatchGroup],
                             patchBinary: String, log: @escaping (String) -> Void) -> PatchApplyResult {
         var result = PatchApplyResult()
@@ -72,6 +72,10 @@ enum PatchEngine {
             makeExecutable(prep)
             let r = shellRun("/bin/bash", args: [prep], cwd: wineRoot) { log($0) }
             log(r.ok ? "  Preparación OK" : "  Preparación con avisos (código \(r.code))")
+            if !r.ok {
+                result.failed.append("protonprep-valve-staging.sh")
+                return result
+            }
         }
 
         for group in groups {
