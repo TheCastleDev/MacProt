@@ -270,6 +270,9 @@ struct MacProtonView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("MacProton en Heroic / Steam / etc.").font(.title2).bold()
+                Button("Reparar configuración de Heroic") {
+                    model.repairHeroicConfigurations()
+                }
                 Text("La herramienta se llama «MacProton - <versión en la que se basa>». Se crea la carpeta de herramientas si no existe; no se tocan EFI, NVRAM ni el driver.")
                     .font(.caption).foregroundStyle(.secondary)
 

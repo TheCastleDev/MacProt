@@ -42,4 +42,6 @@ Lee primero el [`AGENTS.md`](../../../AGENTS.md): es la fuente canónica del har
 
 ## Actualización futura
 
+- Heroic 2.22.4 llama `gameSettings.enviromentOptions.find` al iniciar Wine. Si falta ese campo en GamesConfig, el arranque falla antes de ejecutar Wine. `HeroicGameConfig` añade `[]` solo a configuraciones MacProton que lo tengan ausente y guarda el original en `MacProt/Backups/Heroic`. El manager ofrece reparación manual y la ejecuta al registrar MacProton.
+
 Actualiza este skill y `AGENTS.md` al cambiar de Wine/GE tag, ICD, flujo de instalación o estado medido. Añade al registro cada fallo nuevo con síntoma, causa, arreglo persistente y comando de verificación para evitar repetir trabajo.

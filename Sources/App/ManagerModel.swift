@@ -166,6 +166,15 @@ final class ManagerModel: ObservableObject {
 
     // MARK: - MacProton en launchers
 
+    func repairHeroicConfigurations() {
+        do {
+            let count = try HeroicGameConfig.repairMissingEnvironmentOptions()
+            notice = "Heroic: \(count) configuraciones reparadas. Los backups están en MacProt/Backups/Heroic."
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
     func refreshMillenniumPluginState() {
         millenniumPluginInstalled = MillenniumPluginInstaller.isInstalled()
     }

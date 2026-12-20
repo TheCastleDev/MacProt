@@ -200,6 +200,8 @@ enum LauncherInstaller {
                                                server: hasServer ? server : nil, icd: icd,
                                                prefix: dir + "/pfx", root: wineRoot)
                     log?("Heroic (macOS): bundle \(tool) registrado en \(wineRoot)")
+                    let repaired = try HeroicGameConfig.repairMissingEnvironmentOptions()
+                    if repaired > 0 { log?("Heroic: \(repaired) configuraciones MacProton reparadas con backup") }
                 }
 
                 let message = "Instalado \(tool) en \(dir)"
