@@ -189,7 +189,37 @@ struct InstalledRuntime: Codable, Identifiable {
     let path: String
     let installedAt: Date
     let groups: [PatchGroupID]
+    var wineSourceURL: String?
+    var wineCommit: String?
+    var wineStagingCommit: String?
+
     var id: String { tag }
+
+    enum CodingKeys: String, CodingKey {
+        case tag, path, installedAt, groups, wineSourceURL, wineCommit, wineStagingCommit
+    }
+
+    init(tag: String, path: String, installedAt: Date, groups: [PatchGroupID],
+         wineSourceURL: String? = nil, wineCommit: String? = nil, wineStagingCommit: String? = nil) {
+        self.tag = tag
+        self.path = path
+        self.installedAt = installedAt
+        self.groups = groups
+        self.wineSourceURL = wineSourceURL
+        self.wineCommit = wineCommit
+        self.wineStagingCommit = wineStagingCommit
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tag = try c.decode(String.self, forKey: .tag)
+        path = try c.decode(String.self, forKey: .path)
+        installedAt = try c.decode(Date.self, forKey: .installedAt)
+        groups = try c.decode([PatchGroupID].self, forKey: .groups)
+        wineSourceURL = try c.decodeIfPresent(String.self, forKey: .wineSourceURL)
+        wineCommit = try c.decodeIfPresent(String.self, forKey: .wineCommit)
+        wineStagingCommit = try c.decodeIfPresent(String.self, forKey: .wineStagingCommit)
+    }
 }
 
 // MARK: - Integración con launchers (Heroic / Steam / etc.)
@@ -356,10 +386,11 @@ struct AppSettings: Codable {
     var patchPath: String = "/usr/bin/patch"
     var jobs: Int = 6
 
-    /// ValveSoftware/wine es el árbol sobre el que GE-Proton aplica sus parches.
-    /// Alternativa para macOS: https://github.com/Gcenx/wine.git (rama master).
+    /// Repositorio Wine desde el que se clona el commit indicado por el gitlink
+    /// del tag GE-Proton seleccionado. La rama/ref manual ya no se usa: cada
+    /// versión de Proton fija su propio commit de Wine.
     var wineSourceURL: String = "https://github.com/ValveSoftware/wine.git"
-    var wineSourceRef: String = "proton_11.0"
+    var wineSourceRef: String = ""
     var wineSystemPath: String = ""
 
     var backend: LaunchBackend = .native

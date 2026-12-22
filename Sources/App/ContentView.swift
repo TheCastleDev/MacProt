@@ -522,7 +522,9 @@ struct SettingsView: View {
             }
             Section("Wine base") {
                 LabelledField("URL del repo", text: $model.settings.wineSourceURL)
-                LabelledField("Rama / ref", text: $model.settings.wineSourceRef)
+                Text("MacProt usa el commit de Wine fijado por el tag de GE-Proton seleccionado (gitlink). No usa una rama manual.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Stepper("Trabajos de compilación: \(model.settings.jobs)",
                         value: $model.settings.jobs, in: 1...16)
             }

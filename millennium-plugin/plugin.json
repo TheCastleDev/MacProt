@@ -2,7 +2,7 @@
   "name": "macprot_compat",
   "common_name": "MacProt Compatibility",
   "description": "Habilita las vistas nativas de instalación Windows y Compatibilidad de Steam en macOS.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "useBackend": true,
   "frontend": "frontend"
 }

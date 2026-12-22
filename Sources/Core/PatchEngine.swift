@@ -61,8 +61,8 @@ enum PatchEngine {
 
     /// Aplica los parches de los grupos seleccionados a un árbol de Wine ya clonado.
     /// Registra los parches fallidos para impedir compilar un runtime incompleto.
-    static func applyGroups(repoRoot: String, wineRoot: String, groups: [PatchGroup],
-                            patchBinary: String, log: @escaping (String) -> Void) -> PatchApplyResult {
+    static func applyGroups(repoRoot: String, wineRoot: String, stagingRoot: String, groups: [PatchGroup],
+                            patchBinary: String, gitBinary: String, log: @escaping (String) -> Void) -> PatchApplyResult {
         var result = PatchApplyResult()
 
         // El script completo de GE espera un checkout de Proton con submódulos
@@ -70,7 +70,7 @@ enum PatchEngine {
         // de Wine-Staging con las opciones indicadas por el tag de GE.
         let prep = repoRoot + "/" + PatchRules.protonPrepScript
         if FileManager.default.fileExists(atPath: prep) {
-            let staging = (wineRoot as NSString).deletingLastPathComponent + "/wine-staging/staging/patchinstall.py"
+            let staging = stagingRoot + "/staging/patchinstall.py"
             guard FileManager.default.fileExists(atPath: staging),
                   let script = try? String(contentsOfFile: prep, encoding: .utf8),
                   let start = script.range(of: "../wine-staging/staging/patchinstall.py") else {
@@ -110,6 +110,29 @@ enum PatchEngine {
             log("Grupo \(group.id.rawValue): \(names.count) parche(s)")
             for name in names {
                 let file = dir + "/" + name
+                if group.id == .videoRework {
+                    // La serie multimedia renombra archivos de winegstreamer
+                    // a winedmo. Git aplica los renombrados y evita dejar
+                    // medio parche escrito si un archivo no coincide.
+                    let check = shellRun(gitBinary, args: ["-C", wineRoot, "apply", "--check", file])
+                    if !check.ok {
+                        let reverse = shellRun(gitBinary, args: ["-C", wineRoot, "apply", "--reverse", "--check", file])
+                        if reverse.ok {
+                            result.skipped.append("videoRework/" + name)
+                            continue
+                        }
+                        log(check.combined)
+                        result.failed.append("videoRework/" + name)
+                        return result
+                    }
+                    let applied = shellRun(gitBinary, args: ["-C", wineRoot, "apply", file]) { log($0) }
+                    guard applied.ok else {
+                        result.failed.append("videoRework/" + name)
+                        return result
+                    }
+                    result.applied.append("videoRework/" + name)
+                    continue
+                }
                 let r = shellRun(patchBinary, args: ["-p1", "--forward", "--batch", "-i", file],
                                  cwd: wineRoot) { log($0) }
                 let combined = r.combined.lowercased()

@@ -3,7 +3,7 @@ id = "macprot_compat"
 name = "MacProt Compatibility"
 author = "MacProt"
 description = "Steam compatibility settings and Windows game installs on macOS"
-version = "0.3.0"
+version = "0.4.0"
 requires_cpp = false
 
 [backend]

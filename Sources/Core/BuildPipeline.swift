@@ -16,6 +16,40 @@ enum BuildPipeline {
 
     static let geRepoURL = "https://github.com/GloriousEggroll/proton-ge-custom.git"
 
+    /// Lee el gitlink del tag elegido. Una rama de Wine puede avanzar mientras
+    /// el tag de Proton conserva el commit con el que se prepararon sus parches.
+    private static func gitlink(_ name: String, in repo: String, revision: String,
+                                git: String) throws -> String {
+        let tree = shellRun(git, args: ["-C", repo, "ls-tree", revision, "--", name])
+        let fields = tree.stdout.split(whereSeparator: { $0.isWhitespace })
+        guard tree.ok, fields.count == 4, fields[0] == "160000", fields[1] == "commit",
+              fields[2].count == 40, fields[2].allSatisfy({ $0.isHexDigit }), fields[3] == Substring(name) else {
+            throw BuildError.failed("gitlink \(name)", ShellResult(code: 1, stdout: "", stderr: "No se encontró el commit de \(name) en \(revision)."))
+        }
+        return String(fields[2])
+    }
+
+    /// URL del submódulo según .gitmodules del tag; fallback al ajuste del usuario.
+    private static func submoduleURL(_ name: String, in repo: String, revision: String,
+                                     git: String, fallback: String) -> String {
+        let show = shellRun(git, args: ["-C", repo, "show", "\(revision):.gitmodules"])
+        guard show.ok else { return fallback }
+        let lines = show.stdout.components(separatedBy: .newlines)
+        var inSection = false
+        for raw in lines {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("[submodule \"") {
+                inSection = line.contains("\"\(name)\"")
+                continue
+            }
+            if inSection, line.lowercased().hasPrefix("url") {
+                let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                if parts.count == 2, !parts[1].isEmpty { return parts[1] }
+            }
+        }
+        return fallback
+    }
+
     /// Wine 11 genera los DLL PE con un cross-compilador MinGW. Sin él,
     /// `--enable-archs=none` compila sólo los `.so` Unix y el Wine resultante
     /// no arranca (`ntdll.dll` / `wineboot.exe`: c0000135).
@@ -470,58 +504,71 @@ enum BuildPipeline {
         } else {
             log("Reutilizando \(geRepo)")
         }
+        let tagCommit = shellRun(git, args: ["-C", geRepo, "rev-parse", "--verify", "refs/tags/\(tag)^{commit}"])
+        let headCommit = shellRun(git, args: ["-C", geRepo, "rev-parse", "HEAD"])
+        guard tagCommit.ok, headCommit.ok,
+              tagCommit.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == headCommit.stdout.trimmingCharacters(in: .whitespacesAndNewlines) else {
+            throw BuildError.failed("tag GE-Proton", ShellResult(code: 1, stdout: "", stderr: "El checkout \(geRepo) no corresponde al tag \(tag)."))
+        }
+        let stagingCommit = try gitlink("wine-staging", in: geRepo, revision: "refs/tags/\(tag)", git: git)
+        let wineCommit = try gitlink("wine", in: geRepo, revision: "refs/tags/\(tag)", git: git)
+        let wineURL = submoduleURL("wine", in: geRepo, revision: "refs/tags/\(tag)", git: git, fallback: settings.wineSourceURL)
+        let stagingURL = submoduleURL("wine-staging", in: geRepo, revision: "refs/tags/\(tag)", git: git, fallback: "https://github.com/wine-staging/wine-staging")
 
         // 1b. Wine-Staging: protonprep-valve-staging.sh aplica cientos de
         // parches de staging desde `../wine-staging` (relativo al árbol Wine).
         // Sin ellos faltan símbolos como `state_lock` o `current_state` y
         // los parches GE quedan a medias (xinput1_3/main.c no compila).
-        let stagingRepo = settings.sourceRoot + "/wine-staging"
+        let sharedStaging = settings.sourceRoot + "/wine-staging"
+        let sharedHead = shellRun(git, args: ["-C", sharedStaging, "rev-parse", "HEAD"])
+        let sharedMatches = sharedHead.ok && sharedHead.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == stagingCommit
+        let stagingRepo = sharedMatches ? sharedStaging : settings.sourceRoot + "/wine-staging-" + stagingCommit
         if !FileManager.default.fileExists(atPath: stagingRepo + "/staging/patchinstall.py") {
-            let tree = shellRun(git, args: ["-C", geRepo, "ls-tree", "HEAD", "wine-staging"])
-            let commit = tree.stdout.split(separator: " ").dropFirst(2).first?
-                .split(separator: "\t").first.map(String.init) ?? ""
-            guard !commit.isEmpty else {
-                throw BuildError.failed("ls-tree wine-staging",
-                                        ShellResult(code: 1, stdout: "", stderr: "Sin gitlink de wine-staging"))
-            }
+            let commit = stagingCommit
             progress?(0.12, "Clonando Wine-Staging \(commit)…")
             let r = shellRun(git, args: ["clone", "--filter=blob:none", "--no-checkout",
-                                         "https://github.com/wine-staging/wine-staging", stagingRepo]) { log($0) }
+                                         stagingURL, stagingRepo]) { log($0) }
             guard r.ok else { throw BuildError.failed("git clone wine-staging", r) }
             let co = shellRun(git, args: ["-C", stagingRepo, "checkout", "-q", commit]) { log($0) }
             guard co.ok else { throw BuildError.failed("git checkout wine-staging", co) }
+        }
+        let stagingHead = shellRun(git, args: ["-C", stagingRepo, "rev-parse", "HEAD"])
+        guard stagingHead.ok, stagingHead.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == stagingCommit else {
+            throw BuildError.failed("versión Wine-Staging", ShellResult(code: 1, stdout: "", stderr: "Se esperaba \(stagingCommit) en \(stagingRepo)."))
         }
 
         // 2. Wine base. GE-Proton fija un commit exacto en su gitlink; la punta
         // de `proton_11.0` puede haber avanzado y romper el contexto de los
         // parches (p. ej. ya no tiene `state_lock` en xinput1_3/main.c).
-        let wineTree = shellRun(git, args: ["-C", geRepo, "ls-tree", "HEAD", "wine"])
-        let wineCommit = wineTree.stdout.split(separator: " ").dropFirst(2).first?
-            .split(separator: "\t").first.map(String.init) ?? ""
-        guard !wineCommit.isEmpty else {
-            throw BuildError.failed("ls-tree wine",
-                                    ShellResult(code: 1, stdout: "", stderr: "Sin gitlink de wine"))
-        }
+        log("\(tag): Wine \(wineCommit) (\(wineURL))")
+        log("\(tag): Wine-Staging \(stagingCommit) (\(stagingURL))")
         if !FileManager.default.fileExists(atPath: wineRepo + "/.git") {
             progress?(0.15, "Clonando Wine (\(wineCommit))…")
             let r = shellRun(git, args: ["clone", "--filter=blob:none", "--no-checkout",
-                                         settings.wineSourceURL, wineRepo]) { log($0) }
+                                         wineURL, wineRepo]) { log($0) }
             guard r.ok else { throw BuildError.failed("git clone Wine", r) }
         } else {
             log("Limpiando \(wineRepo) antes de aplicar parches…")
         }
-        let fetch = shellRun(git, args: ["-C", wineRepo, "fetch", "--depth", "1", "origin", wineCommit]) { log($0) }
-        guard fetch.ok else { throw BuildError.failed("git fetch Wine \(wineCommit)", fetch) }
+        let present = shellRun(git, args: ["-C", wineRepo, "cat-file", "-e", wineCommit + "^{commit}"])
+        if !present.ok {
+            let fetch = shellRun(git, args: ["-C", wineRepo, "fetch", "--depth", "1", wineURL, wineCommit]) { log($0) }
+            guard fetch.ok else { throw BuildError.failed("git fetch Wine", fetch) }
+        }
         let reset = shellRun(git, args: ["-C", wineRepo, "reset", "--hard", wineCommit]) { log($0) }
         guard reset.ok else { throw BuildError.failed("git reset Wine \(wineCommit)", reset) }
+        let wineHead = shellRun(git, args: ["-C", wineRepo, "rev-parse", "HEAD"])
+        guard wineHead.ok, wineHead.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == wineCommit else {
+            throw BuildError.failed("versión Wine", ShellResult(code: 1, stdout: "", stderr: "No se pudo seleccionar el commit de Wine."))
+        }
         let clean = shellRun(git, args: ["-C", wineRepo, "clean", "-fdx"]) { log($0) }
         guard clean.ok else { throw BuildError.failed("git clean Wine", clean) }
 
         // 3. Parches GE + portabilidad macOS.
         log("==> Fase: aplicando parches de GE-Proton sobre \(wineRepo)")
         progress?(0.3, "Aplicando parches…")
-        let applied = PatchEngine.applyGroups(repoRoot: geRepo, wineRoot: wineRepo,
-                                              groups: groups, patchBinary: patch, log: log)
+        let applied = PatchEngine.applyGroups(repoRoot: geRepo, wineRoot: wineRepo, stagingRoot: stagingRepo,
+                                              groups: groups, patchBinary: patch, gitBinary: git, log: log)
         applyMacOSPortabilityPatches(in: wineRepo, log: log)
         fixQuotedDirsDuringConfigure(in: wineRepo, log: log)
         log("Parches: \(applied.applied.count) aplicados, \(applied.skipped.count) ya incluidos, \(applied.failed.count) fallidos.")
@@ -676,11 +723,13 @@ enum BuildPipeline {
         try icdData.write(to: URL(fileURLWithPath: vulkanDir + "/MoltenVK_icd.json"), options: .atomic)
 
         // 5. Instalador del runtime (MoltenVK empaquetado + metadatos).
-        let installed = Installer.installRuntime(tag: tag, path: runtime, groups: groups)
+        let installed = Installer.installRuntime(tag: tag, path: runtime, groups: groups,
+                                                 wineSourceURL: wineURL,
+                                                 wineCommit: wineCommit,
+                                                 wineStagingCommit: stagingCommit)
         progress?(1.0, "Listo: \(runtime)")
-        _ = installed
         _ = buildDir
         _ = bin
-        return InstalledRuntime(tag: tag, path: runtime, installedAt: Date(), groups: groups.map { $0.id })
+        return installed
     }
 }

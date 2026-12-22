@@ -12,7 +12,9 @@ enum Installer {
 
     /// Crea el envoltorio que configura el ICD Vulkan (preferencia MoltenVK) para DXVK/vkd3d y escribe los metadatos.
     @discardableResult
-    static func installRuntime(tag: String, path: String, groups: [PatchGroup]) -> InstalledRuntime {
+    static func installRuntime(tag: String, path: String, groups: [PatchGroup],
+                               wineSourceURL: String? = nil, wineCommit: String? = nil,
+                               wineStagingCommit: String? = nil) -> InstalledRuntime {
         let bin = path + "/bin"
         try? FileManager.default.createDirectory(atPath: bin, withIntermediateDirectories: true)
 
@@ -46,18 +48,22 @@ enum Installer {
         try? writeText(script, to: envPath)
         makeExecutable(envPath)
 
-        let meta: [String: Any] = [
+        var meta: [String: Any] = [
             "tag": tag,
             "installedAt": ISO8601DateFormatter().string(from: Date()),
             "groups": groups.map { $0.id.rawValue },
             "icd": icd,
             "wine": wine
         ]
+        if let wineSourceURL { meta["wineSourceURL"] = wineSourceURL }
+        if let wineCommit { meta["wineCommit"] = wineCommit }
+        if let wineStagingCommit { meta["wineStagingCommit"] = wineStagingCommit }
         if let data = try? JSONSerialization.data(withJSONObject: meta, options: [.prettyPrinted]) {
             try? data.write(to: URL(fileURLWithPath: path + "/MacProtInfo.json"), options: .atomic)
         }
 
-        return InstalledRuntime(tag: tag, path: path, installedAt: Date(), groups: groups.map { $0.id })
+        return InstalledRuntime(tag: tag, path: path, installedAt: Date(), groups: groups.map { $0.id },
+                                wineSourceURL: wineSourceURL, wineCommit: wineCommit, wineStagingCommit: wineStagingCommit)
     }
 
     /// Busca runtimes en la ruta configurada y, además, junto a la app/CLI
@@ -100,14 +106,21 @@ enum Installer {
                 guard fm.fileExists(atPath: dir + "/MacProtInfo.json") else { continue }
                 var installed = Date()
                 var groups: [PatchGroupID] = []
+                var wineSourceURL: String?
+                var wineCommit: String?
+                var wineStagingCommit: String?
                 if let data = try? Data(contentsOf: URL(fileURLWithPath: dir + "/MacProtInfo.json")),
                    let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     if let s = json["installedAt"] as? String { installed = isoDate(s) ?? Date() }
                     if let gs = json["groups"] as? [String] {
                         groups = gs.compactMap(PatchGroupID.init(rawValue:))
                     }
+                    wineSourceURL = json["wineSourceURL"] as? String
+                    wineCommit = json["wineCommit"] as? String
+                    wineStagingCommit = json["wineStagingCommit"] as? String
                 }
-                let rt = InstalledRuntime(tag: name, path: dir, installedAt: installed, groups: groups)
+                let rt = InstalledRuntime(tag: name, path: dir, installedAt: installed, groups: groups,
+                                          wineSourceURL: wineSourceURL, wineCommit: wineCommit, wineStagingCommit: wineStagingCommit)
                 // Preferir el instalado en el directorio configurado del usuario.
                 if byTag[name] == nil || search == (root as NSString).standardizingPath {
                     byTag[name] = rt
